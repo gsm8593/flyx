@@ -101,7 +101,9 @@ networks:
     name: ${FLYX_NETWORK:-gost-network}
     driver: bridge
     enable_ipv6: true
+    # Legacy defaults preserve the network hash on upgrades from 2.0.8.
+    # New installs persist Docker-selected pools in .env.
     ipam:
       config:
-        - subnet: 172.80.0.0/16 
-        - subnet: fd00:dead:beef::/48
+        - subnet: ${FLYX_SUBNET_V4:-172.80.0.0/16}
+        - subnet: ${FLYX_SUBNET_V6:-fd00:dead:beef::/48}

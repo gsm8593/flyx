@@ -181,77 +181,29 @@ check_ipv6_support() {
 
 
 
-# 配置 Docker 启用 IPv6
-configure_docker_ipv6() {
-  echo "🔧 配置 Docker IPv6 支持..."
-
-  # 检查操作系统类型
-  OS_TYPE=$(uname -s)
-
-  if [[ "$OS_TYPE" == "Darwin" ]]; then
-    # macOS 上 Docker Desktop 已默认支持 IPv6
-    echo "✅ macOS Docker Desktop 默认支持 IPv6"
-    return 0
+# Ask the daemon for free pools, without changing daemon.json or restarting
+# Docker. Remove only the temporary network created by this invocation.
+select_panel_pools() (
+  local id pools pool v4='' v6=''
+  local -a opts=()
+  if grep -q 'FLYX_SUBNET_V6' "$1"; then opts+=(--ipv6); fi
+  if ! id=$(docker network create "${opts[@]}" "flyx-probe-$$-$RANDOM-$RANDOM"); then
+    echo "❌ Docker 无法分配可用子网。请检查地址池、IPv6 支持和 docker network ls；未清理已有网络。" >&2
+    return 1
   fi
-
-  # Docker daemon 配置文件路径
-  DOCKER_CONFIG="/etc/docker/daemon.json"
-
-  # 检查是否需要 sudo
-  if [[ $EUID -ne 0 ]]; then
-    SUDO_CMD="sudo"
-  else
-    SUDO_CMD=""
+  trap 'docker network rm "$id" >/dev/null || echo "⚠️ 请检查临时网络 $id" >&2' EXIT
+  pools=$(docker network inspect -f '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' "$id") || return 1
+  while read -r pool; do
+    if [[ "$pool" =~ ^[0-9.]+/[0-9]+$ ]]; then v4=$pool; fi
+    if [[ "$pool" =~ ^[a-fA-F0-9:]+/[0-9]+$ && "$pool" == *:* ]]; then v6=$pool; fi
+  done <<< "$pools"
+  if [[ -z "$v4" || ( ${#opts[@]} -gt 0 && -z "$v6" ) ]]; then
+    echo "❌ Docker 未返回可用的双栈或 IPv4 子网。请检查 Docker 地址池和版本。" >&2
+    return 1
   fi
-
-  # 检查 Docker 配置文件
-  if [ -f "$DOCKER_CONFIG" ]; then
-    # 检查是否已经配置了 IPv6
-    if grep -q '"ipv6"' "$DOCKER_CONFIG"; then
-      echo "✅ Docker 已配置 IPv6 支持"
-    else
-      echo "📝 更新 Docker 配置以启用 IPv6..."
-      # 备份原配置
-      $SUDO_CMD cp "$DOCKER_CONFIG" "${DOCKER_CONFIG}.backup"
-
-      # 使用 jq 或 sed 添加 IPv6 配置
-      if command -v jq &> /dev/null; then
-        $SUDO_CMD jq '. + {"ipv6": true, "fixed-cidr-v6": "fd00::/80"}' "$DOCKER_CONFIG" > /tmp/daemon.json && $SUDO_CMD mv /tmp/daemon.json "$DOCKER_CONFIG"
-      else
-        # 如果没有 jq，使用 sed
-        $SUDO_CMD sed -i 's/^{$/{\n  "ipv6": true,\n  "fixed-cidr-v6": "fd00::\/80",/' "$DOCKER_CONFIG"
-      fi
-
-      echo "🔄 重启 Docker 服务..."
-      if command -v systemctl &> /dev/null; then
-        $SUDO_CMD systemctl restart docker
-      elif command -v service &> /dev/null; then
-        $SUDO_CMD service docker restart
-      else
-        echo "⚠️ 请手动重启 Docker 服务"
-      fi
-      sleep 5
-    fi
-  else
-    # 创建新的配置文件
-    echo "📝 创建 Docker 配置文件..."
-    $SUDO_CMD mkdir -p /etc/docker
-    echo '{
-  "ipv6": true,
-  "fixed-cidr-v6": "fd00::/80"
-}' | $SUDO_CMD tee "$DOCKER_CONFIG" > /dev/null
-
-    echo "🔄 重启 Docker 服务..."
-    if command -v systemctl &> /dev/null; then
-      $SUDO_CMD systemctl restart docker
-    elif command -v service &> /dev/null; then
-      $SUDO_CMD service docker restart
-    else
-      echo "⚠️ 请手动重启 Docker 服务"
-    fi
-    sleep 5
-  fi
-}
+  printf 'FLYX_SUBNET_V4=%s\n' "$v4"
+  if [[ -n "$v6" ]]; then printf 'FLYX_SUBNET_V6=%s\n' "$v6"; fi
+)
 
 # 显示菜单
 show_menu() {
@@ -717,6 +669,11 @@ panel_compose_up() {
     return 0
   fi
   printf '%s\n' "$output"
+  if [[ "$output" == *"Pool overlaps"* || "$output" == *"could not find an available"* || "$output" == *"address pools"* ]]; then
+    echo "❌ Docker 子网冲突或地址池不足。请检查 docker network ls，勿删除其他服务的网络。" >&2
+    echo "如首次安装未创建网络，请使用最新版安装脚本重新选择安装，保留原配置并重新分配子网。" >&2
+    return 1
+  fi
   local network
   network=$(sed -n 's/.*network \([^ ]*\) was found but has incorrect label com\.docker\.compose\.network.*/\1/p' <<<"$output" | head -n 1)
   if [[ -z "$network" ]]; then
@@ -928,8 +885,14 @@ prepare_panel_install_dir() {
       echo "❌ $dir 中已有其他面板的部署文件，请用 PANEL_DEPLOY_DIR 指定一个空目录"
       return 1
     fi
-    read -p "⚠️ $dir 已有 FLYX 面板配置，重新安装会覆盖 .env（JWT 密钥等），继续吗？(y/N): " confirm
+    if [[ "$(get_env_var FLYX_NETWORK || true)" != flyx-network || -L .env || -L docker-compose.yml ]]; then
+      echo "❌ 已有部署，请使用更新功能；不覆盖现有配置。" >&2
+      return 1
+    fi
+    read -p "检测到未完成的安装，保留密码、端口和数据库配置并重新分配子网？(y/N): " confirm
     [[ "$confirm" == "y" || "$confirm" == "Y" ]] || return 1
+    validate_panel_update_environment || return 1
+    resume_install=true
   fi
   echo "📁 部署目录：$(pwd -P)"
 }
@@ -955,8 +918,21 @@ install_panel() {
   ensure_compose_urls_initialized || return 1
 
   check_docker
+  local resume_install=false pools='' resources
+  # Never adopt or remove a network/container belonging to a running or stopped deployment.
+  resources=$(docker network ls --format '{{.Name}}' && docker ps -a --format '{{.Names}}') || return 1
+  if grep -Eq '^(flyx-network|flyx-panel-(backend|frontend|postgres))$' <<< "$resources"; then
+    echo "❌ 已有同名网络或容器，未修改。已有面板请使用更新功能。" >&2
+    return 1
+  fi
   prepare_panel_install_dir || return 1
-  get_config_params
+  if [[ "$resume_install" == true ]]; then
+    DB_TYPE=$(get_current_db_type)
+    FRONTEND_PORT=$(get_env_var FRONTEND_PORT)
+    BACKEND_PORT=$(get_env_var BACKEND_PORT)
+  else
+    get_config_params
+  fi
 
   echo "🔽 下载必要文件..."
   DOCKER_COMPOSE_URL=$(get_docker_compose_url)
@@ -972,17 +948,21 @@ install_panel() {
     echo "❌ Compose 模板不支持初始管理员密码文件，停止安装。" >&2
     return 1
   fi
+  if grep -q FLYX_SUBNET_V4 "$template"; then
+    pools=$(select_panel_pools "$template") || { rm -f -- "$template"; return 1; }
+    echo "✅ Docker 分配的面板子网：${pools//$'\n'/ }"
+  fi
   prepare_initial_password || { rm -f -- "$template"; return 1; }
   mv -f -- "$template" docker-compose.yml || return 1
   echo "✅ 文件准备完成"
 
-  # 自动检测并配置 IPv6 支持
-  if check_ipv6_support; then
-    echo "🚀 系统支持 IPv6，自动启用 IPv6 配置..."
-    configure_docker_ipv6
-  fi
-
-  cat > .env <<EOF
+  if [[ "$resume_install" == true ]]; then
+    upsert_env_var .env FLYX_VERSION "$RESOLVED_VERSION"
+    upsert_env_var .env FLUX_VERSION "$RESOLVED_VERSION"
+    remove_env_var .env FLYX_SUBNET_V4
+    remove_env_var .env FLYX_SUBNET_V6
+  else
+    cat > .env <<EOF
 JWT_SECRET=$JWT_SECRET
 FRONTEND_PORT=$FRONTEND_PORT
 BACKEND_PORT=$BACKEND_PORT
@@ -997,7 +977,9 @@ POSTGRES_USER=$POSTGRES_USER
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 EOF
 
-  write_new_panel_identity
+    write_new_panel_identity
+  fi
+  if [[ -n "$pools" ]]; then printf '%s\n' "$pools" >> .env; fi
   echo "🚀 启动 docker 服务..."
   if [[ "$DB_TYPE" == "postgres" ]]; then
     panel_compose_up -d postgres
@@ -1053,7 +1035,12 @@ update_panel() {
   set_compose_urls_by_version "$LATEST_VERSION"
 
   echo "🔽 下载最新配置文件..."
-  DOCKER_COMPOSE_URL=$(get_docker_compose_url)
+  # Keep the installed network family even if host IPv6 detection changes.
+  if [[ -f docker-compose.yml ]] && grep -Eq '^[[:space:]]*enable_ipv6:[[:space:]]*true' docker-compose.yml; then
+    DOCKER_COMPOSE_URL=$DOCKER_COMPOSEV6_URL
+  else
+    DOCKER_COMPOSE_URL=$DOCKER_COMPOSEV4_URL
+  fi
   echo "📡 选择配置文件：$(basename "$DOCKER_COMPOSE_URL")"
   download_panel_update_compose "$DOCKER_COMPOSE_URL" || return 1
   if ! validate_panel_update_compose; then

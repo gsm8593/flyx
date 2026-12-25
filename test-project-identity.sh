@@ -227,6 +227,12 @@ with tempfile.TemporaryDirectory(prefix='flyx-compose-') as tmp:
   assert [x['name'] for x in after['networks'].values()]==['gost-network']
   # Compose labels the network with this key; renaming it breaks upgrades.
   assert list(after['networks'])==['gost-network']
+  def pools(doc):
+   return [entry['subnet'] for entry in doc['networks']['gost-network']['ipam']['config']]
+  dual=name.endswith('v6.yml')
+  assert pools(after)==['172.80.0.0/16']+(['fd00:dead:beef::/48'] if dual else [])
+  fresh=render(root/name,base+'FLYX_SUBNET_V4=172.22.0.0/16\nFLYX_SUBNET_V6=fd00:1234::/64\n')
+  assert pools(fresh)==['172.22.0.0/16']+(['fd00:1234::/64'] if dual else [])
   assert after['services']['backend']['environment']['FLYX_WEBAUTHN_ORIGIN']=='https://panel.example.com'
   new=render(root/name,base+'FLYX_VERSION=new\nFLYX_WEBAUTHN_ORIGIN=\nPANEL_BACKEND_CONTAINER=flyx-panel-backend\nPANEL_FRONTEND_CONTAINER=flyx-panel-frontend\nPANEL_POSTGRES_CONTAINER=flyx-panel-postgres\nFLYX_SQLITE_VOLUME=flyx-sqlite-data\nFLYX_POSTGRES_VOLUME=flyx-postgres-data\nFLYX_NETWORK=flyx-network\n')
   assert new['services']['backend']['container_name']=='flyx-panel-backend'
