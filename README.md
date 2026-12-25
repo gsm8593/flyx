@@ -1,6 +1,26 @@
 # FlyX
 
-[gsm8593/flyx](https://github.com/gsm8593/flyx) 是 FlyX 的独立维护版本。保留上游署名及许可证，见 [NOTICE](NOTICE) 和 [LICENSE](LICENSE)。此提交仅提供源码，不包含生产数据库、历史录制演示或预生成镜像。
+[gsm8593/flyx](https://github.com/gsm8593/flyx) 是 FlyX 的独立维护版本。保留上游署名及许可证，见 [NOTICE](NOTICE) 和 [LICENSE](LICENSE)。[最新发布版](https://github.com/gsm8593/flyx/releases/latest) 提供安装脚本和预构建镜像，无需自行编译。
+
+## 面板一键安装
+
+在面板所在的 Linux 服务器上，以 root 身份执行：
+
+```bash
+curl -fsSL https://github.com/gsm8593/flyx/releases/latest/download/panel_install.sh -o panel_install.sh && bash panel_install.sh
+```
+
+选择 `1` 安装面板，按提示设置端口和数据库。首次安装后，使用 `admin` 和部署目录下 `.initial-admin-password` 文件中的密码登录。修改密码后删除该文件。
+
+## 安装节点（Agent）
+
+先在面板的「服务器」页新建节点，点击「安装」查看该节点的安装信息。推荐直接在节点服务器上执行面板生成的一键脚本命令。也可以在使用 systemd 的 Linux 节点上，以 root 身份运行交互式安装脚本：
+
+```bash
+curl -fsSL https://github.com/gsm8593/flyx/releases/latest/download/install.sh -o install.sh && bash install.sh
+```
+
+选择 `1` 安装，按提示输入节点可访问的面板后端地址和该节点的密钥。安装完成后，回到「服务器」页确认节点已上线。
 
 ## 从源码启动面板
 
