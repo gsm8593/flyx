@@ -1,0 +1,4 @@
+FROM alpine:3.22
+
+# Install dependencies before the test container is started with --network none.
+RUN apk add --no-cache bash curl python3 coreutils acl setpriv

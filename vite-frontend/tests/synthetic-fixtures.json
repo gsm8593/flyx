@@ -1,0 +1,143 @@
+{
+  "admin": {
+    "node/list": [
+      {
+        "res": {
+          "code": 0,
+          "msg": "",
+          "data": [
+            {
+              "id": 1,
+              "name": "香港 HKT",
+              "serverIp": "192.0.2.1",
+              "ip": "192.0.2.1",
+              "status": 1,
+              "port": 6365,
+              "version": "1.0.0",
+              "inx": 1,
+              "forwardMode": "gost"
+            },
+            {
+              "id": 2,
+              "name": "东京",
+              "serverIp": "192.0.2.2",
+              "ip": "192.0.2.2",
+              "status": 1,
+              "port": 6365,
+              "version": "1.0.0",
+              "inx": 2,
+              "forwardMode": "gost"
+            },
+            {
+              "id": 3,
+              "name": "上海移动",
+              "serverIp": "192.0.2.3",
+              "ip": "192.0.2.3",
+              "status": 1,
+              "port": 6365,
+              "version": "1.0.0",
+              "inx": 3,
+              "forwardMode": "gost"
+            }
+          ]
+        }
+      }
+    ],
+    "inbound/list": [
+      {
+        "res": {
+          "code": 0,
+          "msg": "",
+          "data": [
+            {
+              "id": 1,
+              "nodeId": 1,
+              "name": "香港 Reality",
+              "nodeName": "香港 HKT",
+              "protocol": "vless",
+              "port": 4401,
+              "enabled": 1,
+              "status": 1,
+              "config": "{}",
+              "kernel": "xray",
+              "tags": []
+            },
+            {
+              "id": 2,
+              "nodeId": 2,
+              "name": "东京 Reality",
+              "nodeName": "东京",
+              "protocol": "vless",
+              "port": 4402,
+              "enabled": 1,
+              "status": 1,
+              "config": "{}",
+              "kernel": "xray",
+              "tags": []
+            }
+          ]
+        }
+      }
+    ],
+    "tunnel/list": [
+      {
+        "res": {
+          "code": 0,
+          "msg": "",
+          "data": [
+            {
+              "id": 1,
+              "name": "上海移动 端口转发",
+              "inNodeId": 3,
+              "inNodeName": "上海移动",
+              "type": 1,
+              "status": 1,
+              "inNodePortSta": 10000,
+              "inNodePortEnd": 60000
+            }
+          ]
+        }
+      }
+    ],
+    "forward/list": [
+      {
+        "res": {
+          "code": 0,
+          "msg": "",
+          "data": [
+            {
+              "id": 1,
+              "tunnelId": 1,
+              "name": "上海移动 → 香港",
+              "tunnelName": "上海移动 端口转发",
+              "inPort": 20001,
+              "remoteAddr": "192.0.2.1:443",
+              "status": 1,
+              "userId": 1
+            }
+          ]
+        }
+      }
+    ],
+    "tunnel/user/tunnel": [
+      {
+        "res": {
+          "code": 0,
+          "msg": "",
+          "data": [
+            {
+              "id": 1,
+              "name": "上海移动 端口转发",
+              "inNodeId": 3,
+              "inNodeName": "上海移动",
+              "type": 1,
+              "status": 1,
+              "inNodePortSta": 10000,
+              "inNodePortEnd": 60000
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

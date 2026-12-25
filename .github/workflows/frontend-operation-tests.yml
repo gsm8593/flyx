@@ -1,0 +1,27 @@
+name: Frontend operation unit tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  operation-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vite-frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Test operation records and scope
+        run: >-
+          node --test
+          src/pages/inbound/kernel-pending.test.ts
+          src/pages/node/operation-results.test.ts
+          src/pages/node/operation-scope.test.ts
+          src/pages/node/operation-store.test.ts
