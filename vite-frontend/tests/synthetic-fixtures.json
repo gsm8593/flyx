@@ -59,7 +59,11 @@
               "enabled": 1,
               "status": 1,
               "config": "{}",
-              "kernel": "xray",
+              "kernelType": "xray",
+              "kernelStatus": "running",
+              "transport": { "type": "tcp" },
+              "security": { "type": "reality" },
+              "settings": {},
               "tags": []
             },
             {
@@ -72,7 +76,11 @@
               "enabled": 1,
               "status": 1,
               "config": "{}",
-              "kernel": "xray",
+              "kernelType": "xray",
+              "kernelStatus": "running",
+              "transport": { "type": "tcp" },
+              "security": { "type": "reality" },
+              "settings": {},
               "tags": []
             }
           ]
@@ -88,8 +96,18 @@
             {
               "id": 1,
               "name": "上海移动 端口转发",
-              "inNodeId": 3,
+              "inNodeId": [{ "nodeId": 3 }],
               "inNodeName": "上海移动",
+              "type": 1,
+              "status": 1,
+              "inNodePortSta": 10000,
+              "inNodePortEnd": 60000
+            },
+            {
+              "id": 2,
+              "name": "东京 备用转发",
+              "inNodeId": [{ "nodeId": 2 }],
+              "inNodeName": "东京",
               "type": 1,
               "status": 1,
               "inNodePortSta": 10000,
@@ -128,7 +146,7 @@
             {
               "id": 1,
               "name": "上海移动 端口转发",
-              "inNodeId": 3,
+              "inNodeId": [{ "nodeId": 3 }],
               "inNodeName": "上海移动",
               "type": 1,
               "status": 1,

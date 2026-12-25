@@ -123,6 +123,7 @@ for path in "$SERVICE_FILE" "$RUNLEVEL_FILE" "$PID_FILE" "/etc/conf.d/$TEST_NAME
 done
 
 cleanup() {
+  if [ -n "${fixture_pid:-}" ]; then kill "$fixture_pid" 2>/dev/null || true; fi
   # Only the unique reserved name and the private test directory are touched.
   rc-service "$TEST_NAME" stop >/dev/null 2>&1 || true
   rc-update del "$TEST_NAME" default >/dev/null 2>&1 || true
@@ -155,8 +156,15 @@ echo "$generation" > "$TEST_DIR/running-generation"
 exec sleep $duration
 EOF
 done
-cp "$TEST_DIR/agent-old" "$TEST_DIR/agent"
-sha256sum "$TEST_DIR/agent" | cut -d' ' -f1 > "$TEST_DIR/agent.sha256"
+# Exercise the production HTTP(S) restriction on the isolated loopback.
+mkdir "$TEST_DIR/www"
+cp "$TEST_DIR/agent-old" "$TEST_DIR/www/agent"
+sha256sum "$TEST_DIR/www/agent" | cut -d' ' -f1 > "$TEST_DIR/www/agent.sha256"
+httpd -f -p 127.0.0.1:18081 -h "$TEST_DIR/www" &
+fixture_pid=$!
+curl -q -fsS --retry 4 --retry-connrefused --retry-delay 1 --max-time 2 \
+  http://127.0.0.1:18081/agent -o "$TEST_DIR/probe"
+cmp "$TEST_DIR/probe" "$TEST_DIR/agent-old"
 
 # Keep bootstrap, service detection and lifecycle operations; use a unique
 # test-only name/path and replace network download and optional dependency.
@@ -170,7 +178,7 @@ resolve_agent_installation() {
 }
 ensure_download_url_initialized() {
   ensure_alpine_runtime_dependencies || return 1
-  DOWNLOAD_URL="file://$TEST_DIR/agent"
+  DOWNLOAD_URL="http://127.0.0.1:18081/agent"
 }
 check_and_install_tcpkill() { :; }
 main
@@ -210,8 +218,8 @@ old_pid=$pid
 
 # Update must install different bytes, retain config and run the new process.
 cp "$TEST_DIR/install/config.json" "$TEST_DIR/config-before-update.json"
-cp "$TEST_DIR/agent-new" "$TEST_DIR/agent"
-sha256sum "$TEST_DIR/agent" | cut -d' ' -f1 > "$TEST_DIR/agent.sha256"
+cp "$TEST_DIR/agent-new" "$TEST_DIR/www/agent"
+sha256sum "$TEST_DIR/www/agent" | cut -d' ' -f1 > "$TEST_DIR/www/agent.sha256"
 cp "$TEST_DIR/manage.sh" "$TEST_DIR/update.sh"
 printf '2\n' | PROXY_ENABLED=false "$TEST_DIR/update.sh"
 cmp "$TEST_DIR/config-before-update.json" "$TEST_DIR/install/config.json"

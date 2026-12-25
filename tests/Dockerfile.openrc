@@ -1,4 +1,4 @@
 FROM alpine:3.22
 
 # Prepare dependencies at build time; lifecycle tests run without networking.
-RUN apk add --no-cache bash curl openrc ca-certificates coreutils acl
+RUN apk add --no-cache bash curl openrc ca-certificates coreutils acl busybox-extras
