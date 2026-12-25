@@ -665,6 +665,34 @@ test_panel_install_script_uses_direct_download_without_url() (
     "panel_install.sh should connect directly without a proxy URL"
 )
 
+test_panel_docker_detection() (
+  load_script_without_main "$ROOT_DIR/panel_install.sh"
+  docker() {
+    case "$*" in
+      info) return 0 ;;
+      'compose version') [[ $plugin == yes ]] ;;
+      *) return 1 ;;
+    esac
+  }
+  docker-compose() { return 1; }
+  install_docker_engine() { fail 'must not reinstall Docker'; }
+  install_compose_plugin() { plugin=yes; }
+  local plugin=no
+  if check_docker >/dev/null 2>&1; then fail 'management actions must not install Compose'; fi
+  assert_equals no "$plugin" 'non-install action changed plugin'
+  if [[ $EUID == 0 && $(uname -s) == Linux ]]; then
+    check_docker install >/dev/null
+    assert_equals yes "$plugin" 'missing Compose plugin was not installed'
+  fi
+  plugin=yes
+  install_compose_plugin() { fail 'working Compose must be reused'; }
+  check_docker install >/dev/null
+  assert_equals 'docker compose' "$DOCKER_CMD" 'prefer integrated plugin'
+  docker() { return 1; }
+  if check_docker install >/dev/null 2>&1; then fail 'unreachable daemon should fail'; fi
+)
+
+test_panel_docker_detection
 test_install_script_respects_disabled_proxy
 test_install_script_asks_for_proxy_config
 test_install_script_recomputes_download_url_after_prompt

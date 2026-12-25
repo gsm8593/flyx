@@ -144,20 +144,77 @@ get_docker_compose_url() {
   fi
 }
 
-# 检查 docker-compose 或 docker compose 命令
-check_docker() {
-  if command -v docker-compose &> /dev/null; then
+# Only a fresh install may bootstrap Docker. Never run the convenience
+# script over an existing daemon, or inherit installer flags from the shell.
+install_docker_engine() (
+  local script
+  script=$(mktemp) || return 1
+  trap 'rm -f -- "$script"' EXIT
+  echo "未检测到 Docker，正在通过 https://get.docker.com 安装 Docker Engine 和 Compose 插件..."
+  curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 120 --retry 2 \
+    https://get.docker.com -o "$script" || return 1
+  [[ -s "$script" ]] || return 1
+  unset VERSION CHANNEL DOWNLOAD_URL REPO_FILE DRY_RUN MIRROR
+  sh "$script" </dev/null || return 1
+  if [[ -d /run/systemd/system ]]; then
+    systemctl enable --now docker || return 1
+  elif command -v service >/dev/null; then
+    service docker start || return 1
+  fi
+)
+
+detect_compose() {
+  if docker compose version >/dev/null 2>&1; then
+    DOCKER_CMD="docker compose"
+  elif docker-compose version >/dev/null 2>&1; then
     DOCKER_CMD="docker-compose"
-  elif command -v docker &> /dev/null; then
-    if docker compose version &> /dev/null; then
-      DOCKER_CMD="docker compose"
-    else
-      echo "错误：检测到 docker，但不支持 'docker compose' 命令。请安装 docker-compose 或更新 docker 版本。"
-      exit 1
-    fi
   else
-    echo "错误：未检测到 docker 或 docker-compose 命令。请先安装 Docker。"
-    exit 1
+    return 1
+  fi
+}
+
+install_compose_plugin() {
+  local pkg
+  if command -v apt-get >/dev/null; then
+    apt-get update </dev/null || return 1
+    for pkg in docker-compose-plugin docker-compose-v2; do
+      if apt-cache show "$pkg" >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove "$pkg" </dev/null
+        return $?
+      fi
+    done
+  elif command -v dnf >/dev/null; then
+    dnf install -y docker-compose-plugin </dev/null
+    return $?
+  elif command -v yum >/dev/null; then
+    yum install -y docker-compose-plugin </dev/null
+    return $?
+  fi
+  return 1
+}
+
+check_docker() {
+  local bootstrap=false
+  if [[ ${1:-} == install && $EUID == 0 && $(uname -s) == Linux ]]; then
+    bootstrap=true
+  fi
+  if ! command -v docker >/dev/null; then
+    if [[ $bootstrap != true || -S /var/run/docker.sock || -d /var/lib/docker ]] || command -v dockerd >/dev/null; then
+      echo "❌ 未找到 Docker CLI。仅全新 Linux 主机可用 root 自动安装；如已有 Docker 数据，请先修复原环境。" >&2
+      return 1
+    fi
+    install_docker_engine || { echo "❌ Docker 安装失败，请检查系统支持和下载源后重试。" >&2; return 1; }
+    hash -r
+  fi
+  if ! docker info >/dev/null 2>&1; then
+    echo "❌ Docker 服务不可用，请检查服务状态和访问权限（docker info）。" >&2
+    return 1
+  fi
+  if ! detect_compose; then
+    if [[ $bootstrap != true ]] || ! install_compose_plugin || ! detect_compose; then
+      echo "❌ Docker 已存在，但 Compose 不可用，请安装 Docker Compose 插件。" >&2
+      return 1
+    fi
   fi
   echo "检测到 Docker 命令：$DOCKER_CMD"
 }
@@ -917,7 +974,7 @@ install_panel() {
   ask_proxy_config
   ensure_compose_urls_initialized || return 1
 
-  check_docker
+  check_docker install || return 1
   local resume_install=false pools='' resources
   # Never adopt or remove a network/container belonging to a running or stopped deployment.
   resources=$(docker network ls --format '{{.Name}}' && docker ps -a --format '{{.Names}}') || return 1
